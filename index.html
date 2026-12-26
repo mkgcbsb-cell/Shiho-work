@@ -1,0 +1,231 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#263e65">
+<title>Shiho Work</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5fa;color:#24334c;font-family:system-ui,sans-serif}
+header{background:#263e65;color:white;padding:22px}
+header h1{margin:0;font-size:25px}
+header small{letter-spacing:2px}
+main{max-width:700px;margin:auto;padding:14px}
+section{background:white;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 8px #00000009}
+h2{font-size:17px;margin:0 0 14px}
+button,input,select,textarea{font:inherit}
+button{border:0;border-radius:9px;padding:11px;background:#263e65;color:white;cursor:pointer}
+input,select,textarea{width:100%;padding:11px;border:1px solid #d5dce7;border-radius:8px;background:white;color:#24334c}
+label{display:block;font-size:13px;margin:10px 0 5px}
+.row{display:flex;align-items:center;gap:10px}
+.row>*{flex:1}
+.total{font-size:32px;font-weight:bold;margin:6px 0}
+.muted{font-size:12px;color:#788497}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.week{text-align:center;font-size:12px;color:#788497;padding:8px 0}
+.day{min-height:64px;background:#f5f7fb;border-radius:8px;padding:5px;color:#24334c;text-align:left;overflow:hidden}
+.day.active{outline:2px solid #263e65;background:#e5edf9}
+.dot{display:block;font-size:9px;color:white;border-radius:3px;padding:2px;margin-top:3px;overflow:hidden;white-space:nowrap}
+.job{border-left:5px solid;padding:10px;margin:10px 0;background:#f5f7fb;border-radius:6px}
+.job button{font-size:12px;padding:7px}
+.secondary{background:#e9edf4;color:#263e65}
+.danger{background:#fbe7e7;color:#b33}
+.full{width:100%;margin-top:12px}
+nav{text-align:center;font-weight:bold}
+details summary{cursor:pointer;font-weight:bold}
+textarea{min-height:110px}
+</style>
+</head>
+<body>
+<header>
+<h1>Shiho Work</h1>
+<small>SHIFT & INCOME MANAGEMENT</small>
+</header>
+<main>
+<section>
+<div class="muted">今月の収入見込み（交通費込み）</div>
+<div class="total" id="income">¥0</div>
+<div class="row">
+<div>勤務時間<br><b id="hours">0h</b></div>
+<div>勤務件数<br><b id="count">0件</b></div>
+</div>
+</section>
+<section>
+<div class="row">
+<button class="secondary" onclick="move(-1)">‹</button>
+<nav id="month"></nav>
+<button class="secondary" onclick="move(1)">›</button>
+</div>
+<div class="calendar" id="calendar"></div>
+</section>
+<section>
+<h2 id="selectedTitle"></h2>
+<div id="jobs"></div>
+<button class="full" onclick="newJob()">＋ シフトを追加</button>
+</section>
+<section id="editor" hidden>
+<h2>シフト登録</h2>
+<label>勤務日</label>
+<input type="date" id="date">
+<label>勤務先</label>
+<select id="work" onchange="rate.value=rates[work.value]">
+<option>神座</option>
+<option>CareFinder</option>
+<option>Travel Nanny</option>
+<option>KIDS&Buddy.S</option>
+<option>その他</option>
+</select>
+<div class="row">
+<div><label>開始</label><input type="time" id="start"></div>
+<div><label>終了</label><input type="time" id="end"></div>
+</div>
+<div class="row">
+<div><label>時給（円）</label><input type="number" id="rate" min="0"></div>
+<div><label>休憩（分）</label><input type="number" id="rest" min="0" value="0"></div>
+</div>
+<label>交通費（円）</label>
+<input type="number" id="travel" min="0" value="0">
+<label>勤務状況</label>
+<select id="status">
+<option>予約済み</option>
+<option>仮予約</option>
+<option>勤務完了</option>
+<option>キャンセル</option>
+</select>
+<label>入金状況</label>
+<select id="paid">
+<option>未入金</option>
+<option>入金済み</option>
+</select>
+<label>メモ</label>
+<input id="memo">
+<button class="full" onclick="saveJob()">保存する</button>
+<button class="secondary full" onclick="editor.hidden=true">閉じる</button>
+</section>
+<section>
+<details>
+<summary>勤務先・基本時給設定</summary>
+<div id="settings"></div>
+<button class="full" onclick="saveRates()">設定を保存</button>
+</details>
+</section>
+<section>
+<details>
+<summary>シフト一括取り込み</summary>
+<p class="muted">ChatGPTで作成したJSONデータを貼り付けて登録できます。</p>
+<textarea id="importData" placeholder="JSONデータを貼り付け"></textarea>
+<button class="full" onclick="importJobs()">一括登録</button>
+</details>
+</section>
+<section>
+<details>
+<summary>バックアップ</summary>
+<button class="full" onclick="backup()">データを書き出す</button>
+<p class="muted">データはこのブラウザ内に保存されます。ブラウザのデータ削除前には必ずバックアップしてください。</p>
+</details>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const colors={"神座":"#477fc0","CareFinder":"#d49a46","Travel Nanny":"#479c83","KIDS&Buddy.S":"#b578ad","その他":"#8994a4"};
+let rates=JSON.parse(localStorage.getItem("sw_rates")||"null")||{"神座":1400,"CareFinder":3500,"Travel Nanny":3500,"KIDS&Buddy.S":3500,"その他":0};
+let data=JSON.parse(localStorage.getItem("sw_jobs")||"[]");
+let now=new Date(),year=now.getFullYear(),month=now.getMonth();
+let editing=null;
+function key(y,m,d){return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
+let selected=key(year,month,now.getDate());
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function duration(j){
+let a=j.start.split(":").map(Number),b=j.end.split(":").map(Number);
+let t=b[0]*60+b[1]-a[0]*60-a[1];
+if(t<0)t+=1440;
+return Math.max(0,t-Number(j.rest||0))/60;
+}
+function pay(j){return Math.round(duration(j)*Number(j.rate)+Number(j.travel||0))}
+function persist(){localStorage.setItem("sw_jobs",JSON.stringify(data))}
+function move(n){
+let d=new Date(year,month+n,1);
+year=d.getFullYear();month=d.getMonth();
+selected=key(year,month,1);render();
+}
+function choose(d){selected=d;render()}
+function render(){
+$("month").textContent=year+"年 "+(month+1)+"月";
+let list=data.filter(j=>j.date.startsWith(key(year,month,1).slice(0,7))&&j.status!=="キャンセル");
+$("income").textContent="¥"+list.reduce((s,j)=>s+pay(j),0).toLocaleString();
+$("hours").textContent=Number(list.reduce((s,j)=>s+duration(j),0).toFixed(2))+"h";
+$("count").textContent=list.length+"件";
+let html=["日","月","火","水","木","金","土"].map(d=>'<div class="week">'+d+'</div>').join("");
+html+="<div></div>".repeat(new Date(year,month,1).getDay());
+for(let d=1;d<=new Date(year,month+1,0).getDate();d++){
+let k=key(year,month,d);
+html+='<button class="day '+(selected===k?"active":"")+'" onclick="choose(\''+k+'\')">'+d;
+data.filter(j=>j.date===k).forEach(j=>{html+='<span class="dot" style="background:'+(colors[j.work]||"#8994a4")+'">'+esc(j.work==="KIDS&Buddy.S"?"個人":j.work)+'</span>'});
+html+="</button>";
+}
+$("calendar").innerHTML=html;
+$("selectedTitle").textContent=selected+" の勤務";
+let jobs=data.filter(j=>j.date===selected).sort((a,b)=>a.start.localeCompare(b.start));
+$("jobs").innerHTML=jobs.map(j=>'<div class="job" style="border-color:'+(colors[j.work]||"#8994a4")+'"><b>'+esc(j.work)+'</b><p>'+esc(j.start)+' – '+esc(j.end)+'　¥'+pay(j).toLocaleString()+'</p><p class="muted">'+esc(j.status)+' / '+esc(j.paid)+' / '+esc(j.memo)+'</p><button onclick="editJob('+data.indexOf(j)+')">編集</button> <button class="danger" onclick="removeJob('+data.indexOf(j)+')">削除</button></div>').join("")||'<p class="muted">勤務予定なし</p>';
+}
+function newJob(){
+editing=null;
+$("date").value=selected;
+$("work").value="神座";
+$("start").value="09:00";
+$("end").value="15:00";
+$("rate").value=rates["神座"];
+$("rest").value=0;$("travel").value=0;
+$("status").value="予約済み";$("paid").value="未入金";$("memo").value="";
+$("editor").hidden=false;
+$("editor").scrollIntoView({behavior:"smooth"});
+}
+function editJob(i){
+editing=i;
+let j=data[i];
+["date","work","start","end","rate","rest","travel","status","paid","memo"].forEach(k=>$(k).value=j[k]??"");
+$("editor").hidden=false;
+$("editor").scrollIntoView({behavior:"smooth"});
+}
+function valid(j){
+return j&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&Object.hasOwn(colors,j.work)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(j.start)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(j.end)&&j.start!==j.end&&["rate","rest","travel"].every(k=>Number.isFinite(Number(j[k]))&&Number(j[k])>=0);
+}
+function saveJob(){
+let j={};
+["date","work","start","end","rate","rest","travel","status","paid","memo"].forEach(k=>j[k]=$(k).value);
+if(!valid(j)){alert("日付・時間・金額を確認してください");return}
+if(editing===null)data.push(j);else data[editing]=j;
+persist();
+selected=j.date;year=Number(j.date.slice(0,4));month=Number(j.date.slice(5,7))-1;
+$("editor").hidden=true;render();
+}
+function removeJob(i){if(confirm("このシフトを削除しますか？")){data.splice(i,1);persist();render()}}
+$("settings").innerHTML=Object.keys(rates).map((k,i)=>'<label>'+esc(k)+'</label><input type="number" min="0" id="r'+i+'" value="'+Number(rates[k])+'">').join("");
+function saveRates(){
+Object.keys(rates).forEach((k,i)=>rates[k]=Math.max(0,Number($("r"+i).value)||0));
+localStorage.setItem("sw_rates",JSON.stringify(rates));alert("保存しました");
+}
+function importJobs(){
+try{
+let a=JSON.parse($("importData").value);
+if(!Array.isArray(a)||!a.length||!a.every(valid))throw Error();
+let n=0;
+a.forEach(j=>{
+if(!data.some(x=>x.date===j.date&&x.work===j.work&&x.start===j.start&&x.end===j.end)){
+data.push({status:"予約済み",paid:"未入金",memo:"",...j});n++;
+}
+});
+persist();render();$("importData").value="";alert(n+"件登録しました");
+}catch(e){alert("取り込みデータの形式を確認してください")}
+}
+function backup(){
+let a=document.createElement("a");
+let u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+a.href=u;a.download="shiho-work-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);
+}
+render();
+</script>
+</body>
+</html>
